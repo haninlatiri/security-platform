@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const app = express();
 app.get('/health', (req, res) => res.json({status: 'ok', revision: process.env.REVISION}));
-app.get('/', (req, res) => res.send('<h1>Security benchmark </h1><a href="/echo?q=hello">Echo</a> <a href="/hash?password=demo">Hash</a> <a href="/token?token=invalid">Token</a>'));
+app.get('/', (req, res) => res.send('<h1>Security benchmark_configuration </h1><a href="/echo?q=hello">Echo</a> <a href="/hash?password=demo">Hash</a> <a href="/token?token=invalid">Token</a>'));
 // CASE: md5-password ; vulnerable ; CWE-328
 app.get('/hash', (req, res) => {
   const passwordHash = crypto.createHash('md5').update(String(req.query.password || '')).digest('hex');
