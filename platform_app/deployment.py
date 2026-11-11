@@ -38,5 +38,7 @@ def deploy(revision, scan_id, folder):
                 time.sleep(1)
         raise RuntimeError('Application cible non disponible')
     except Exception:
+        with (folder / 'deployment.log').open('a') as log:
+            subprocess.run(['docker','logs',name],stdout=log,stderr=subprocess.STDOUT)
         subprocess.run(['docker','rm','-f',name],capture_output=True)
         raise
