@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+import uuid
 
 TEMP = tempfile.TemporaryDirectory()
 os.environ['PLATFORM_DATA'] = TEMP.name
@@ -44,6 +45,20 @@ class PlatformTests(unittest.TestCase):
         result=evaluate(report,source)
         self.assertEqual((result['TP'],result['FP'],result['FN'],result['TN']),(0,1,1,0))
         self.assertEqual(result['recall'],0)
+
+    def test_compare_ignores_temporary_docker_hostnames(self):
+        identifiers=[str(uuid.uuid4()),str(uuid.uuid4())]
+        for scan_id,host in zip(identifiers,['benchmark-one','benchmark-two']):
+            folder=Path(TEMP.name)/'reports'/scan_id
+            folder.mkdir(parents=True)
+            (folder/'summary.json').write_text(json.dumps({'target':'benchmark','source_commit':'a'*40,
+                'source_digest':'same','tools':{'zap':{'status':'completed'}},
+                'findings':[{'tool':'zap','rule':'10038','location':f'http://{host}:3000/echo?q=hello q'}]}))
+        response=self.client.get('/compare',headers=self.auth,params={'before':identifiers[0],'after':identifiers[1]})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()['unchanged'],1)
+        self.assertEqual(response.json()['added'],[])
+        self.assertEqual(response.json()['removed'],[])
 
 
 if __name__ == '__main__':

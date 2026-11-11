@@ -11,6 +11,7 @@ fi
 docker network inspect security-lab >/dev/null 2>&1 || docker network create security-lab
 docker network connect security-lab juice-shop 2>/dev/null || true
 docker start juice-shop >/dev/null
+docker update --restart unless-stopped juice-shop >/dev/null
 revision=$(docker inspect juice-shop --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 if [ ! -d sources/juice-shop/.git ]; then
   git clone https://github.com/juice-shop/juice-shop.git sources/juice-shop

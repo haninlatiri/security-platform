@@ -6,6 +6,7 @@ import hashlib
 import shutil
 import tempfile
 import re
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Literal
 
@@ -153,7 +154,17 @@ def compare(before: uuid.UUID, after: uuid.UUID):
     if a.get('target') != b.get('target') or a['source_commit'] != b['source_commit'] or a.get('source_digest') != b.get('source_digest'):
         raise HTTPException(409, 'Les analyses doivent porter sur le même commit')
     def index(doc):
-        return {json.dumps([f['tool'], f['rule'], f['location']], sort_keys=True): f for f in doc['findings']}
+        result = {}
+        for f in doc['findings']:
+            location = f['location']
+            if f['tool'] == 'zap':
+                # Each benchmark scan has a different Docker hostname. Compare
+                # the relative URL and parameter while preserving raw evidence.
+                uri, _, parameter = location.partition(' ')
+                parsed = urlsplit(uri)
+                location = parsed.path + ('?' + parsed.query if parsed.query else '') + ' ' + parameter
+            result[json.dumps([f['tool'],f['rule'],location],sort_keys=True)] = f
+        return result
     ai, bi = index(a), index(b)
     return {'before': str(before), 'after': str(after), 'source_commit': a['source_commit'],
             'added': [bi[k] for k in sorted(bi.keys() - ai.keys())],
