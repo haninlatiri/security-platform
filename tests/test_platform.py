@@ -59,6 +59,17 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(response.json()['unchanged'],1)
         self.assertEqual(response.json()['added'],[])
         self.assertEqual(response.json()['removed'],[])
+        response=self.client.get('/compare.pdf',headers=self.auth,params={'before':identifiers[0],'after':identifiers[1]})
+        self.assertEqual(response.status_code,200)
+        self.assertTrue(response.content.startswith(b'%PDF-'))
+        self.assertIn('attachment',response.headers['content-disposition'])
+
+    def test_pdf_reports_require_authentication(self):
+        self.assertEqual(self.client.get('/compare.pdf').status_code,401)
+        self.assertEqual(self.client.get('/evaluation.pdf').status_code,401)
+        scan_id=str(uuid.uuid4())
+        response=self.client.get(f'/scans/{scan_id}/reports/report.pdf',headers=self.auth)
+        self.assertEqual(response.status_code,404)
 
 
 if __name__ == '__main__':

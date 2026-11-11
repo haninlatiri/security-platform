@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Security, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
 
@@ -128,6 +128,8 @@ def get_scan(scan_id: uuid.UUID):
     result = serialize(row)
     folder = DATA / 'reports' / str(scan_id)
     result['reports'] = sorted(p.name for p in folder.glob('*') if p.is_file())
+    if (folder / 'summary.json').is_file() and 'report.pdf' not in result['reports']:
+        result['reports'].append('report.pdf')
     return result
 
 
@@ -135,6 +137,11 @@ def get_scan(scan_id: uuid.UUID):
 def report(scan_id: uuid.UUID, filename: str):
     if Path(filename).name != filename or filename.startswith('.'):
         raise HTTPException(400, 'Nom incorrect')
+    if filename == 'report.pdf':
+        summary = DATA / 'reports' / str(scan_id) / 'summary.json'
+        if not summary.is_file():
+            raise HTTPException(404, 'Synthèse indisponible')
+        return pdf_response('scan', json.loads(summary.read_text()), f'analyse-{scan_id}.pdf')
     path = DATA / 'reports' / str(scan_id) / filename
     if not path.is_file():
         raise HTTPException(404, 'Rapport indisponible')
@@ -185,3 +192,20 @@ def evaluation(before: uuid.UUID, after: uuid.UUID):
             raise HTTPException(422, 'Évaluation réservée au corpus benchmark et à Semgrep')
         documents.append(evaluate(folder / 'semgrep.json', DATA / 'snapshots' / doc['source_commit'] / 'app.js'))
     return {'before':documents[0],'after':documents[1]}
+
+
+def pdf_response(kind, data, filename):
+    from .pdf_reports import render_pdf
+    return Response(render_pdf(kind,data),media_type='application/pdf',
+                    headers={'Content-Disposition':f'attachment; filename="{filename}"','Cache-Control':'no-store'})
+
+
+@app.get('/compare.pdf', dependencies=[Depends(authenticate)])
+def comparison_pdf(before: uuid.UUID, after: uuid.UUID):
+    return pdf_response('comparison',compare(before,after),'comparaison-alertes.pdf')
+
+
+@app.get('/evaluation.pdf', dependencies=[Depends(authenticate)])
+def evaluation_pdf(before: uuid.UUID, after: uuid.UUID):
+    data={**evaluation(before,after),'before_id':str(before),'after_id':str(after)}
+    return pdf_response('evaluation',data,'evaluation-sast.pdf')

@@ -16,6 +16,12 @@ Un push vers main déclenche les tests de l’API puis publie un snapshot du ben
 
 Le tableau de bord permet de lancer un scan, consulter son état, télécharger les rapports et comparer deux analyses. L’évaluation des six cas SAST contrôlés est accessible depuis le tableau de bord et l’API.
 
+### Télécharger en PDF
+
+Dans l’historique, le bouton `report.pdf` télécharge le rapport complet d’une analyse. Après sélection des scans Avant et Après, les boutons « Télécharger comparaison PDF » et « Télécharger évaluation PDF » exportent les résultats correspondants. Ces téléchargements exigent la clé API et fonctionnent aussi pour les analyses archivées avant l’ajout de cette fonctionnalité.
+
+Routes : `/scans/{id}/reports/report.pdf`, `/compare.pdf?before=UUID&after=UUID` et `/evaluation.pdf?before=UUID&after=UUID`. Les nouveaux workflows collectent également le PDF de chaque analyse dans leurs artifacts.
+
 ### Cibles
 
 | Cible | Usage | Déploiement |
