@@ -32,7 +32,7 @@ def deploy(revision, scan_id, folder):
             try:
                 with urllib.request.urlopen('http://127.0.0.1:'+port+'/health',timeout=2) as r:
                     if json.loads(r.read())['revision'] == revision:
-                        return {'source':source,'commit':revision,'digest':digest,'image':image,
+                        return {'source':source,'commit':revision,'digest':digest,'image':image,'host_url':'http://127.0.0.1:'+port,
                                 'archive':folder / 'image.tar','url':'http://'+name+':3000','container':name}
             except Exception:
                 time.sleep(1)

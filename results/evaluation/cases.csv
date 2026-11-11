@@ -1,0 +1,13 @@
+profile,case,vulnerable,detected,classification,rules
+baseline,md5-password,True,False,FN,
+baseline,jwt-unverified,True,False,FN,
+baseline,reflected-xss,True,True,TP,rules.express-reflected-xss
+baseline,md5-checksum,False,False,TN,
+baseline,jwt-verified,False,False,TN,
+baseline,sha256,False,False,TN,
+enhanced,md5-password,True,True,TP,rules.custom-weak-md5
+enhanced,jwt-unverified,True,True,TP,rules.custom-jwt-without-verification
+enhanced,reflected-xss,True,True,TP,rules.express-reflected-xss
+enhanced,md5-checksum,False,True,FP,rules.custom-weak-md5
+enhanced,jwt-verified,False,True,FP,rules.custom-jwt-without-verification
+enhanced,sha256,False,False,TN,

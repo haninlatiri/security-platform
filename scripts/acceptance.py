@@ -17,3 +17,6 @@ elif sys.argv[1] == 'status':
         print(json.dumps({**{k:scan[k] for k in ['id','status','profile','error']}, 'counts': (scan['summary'] or {}).get('counts')}))
 elif sys.argv[1] == 'compare':
     print(json.dumps(api('/compare?before='+sys.argv[2]+'&after='+sys.argv[3])))
+elif sys.argv[1] == 'evaluate':
+    result=api('/evaluation?before='+sys.argv[2]+'&after='+sys.argv[3])
+    print(json.dumps({p:{k:v for k,v in d.items() if k!='cases'} for p,d in result.items()}))

@@ -10,3 +10,4 @@ sources/
 scripts/github_admin_local.py
 ci-reports/
 .ci-venv/
+.build-presentation/

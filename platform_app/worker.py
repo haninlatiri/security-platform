@@ -7,6 +7,7 @@ from pathlib import Path
 from .reporting import write_summary
 from .store import DATA, ROOT, connect, now, serialize, update
 from .deployment import deploy
+from .validation import validate_target
 
 SOURCE = ROOT / 'sources' / 'juice-shop'
 
@@ -60,6 +61,9 @@ def execute(scan):
                   'archive':DATA / 'target-image.tar','url':'http://juice-shop:3000','digest':None}
     results = {}
     try:
+        if scan['target'] == 'benchmark':
+            evidence = validate_target(target['host_url'])
+            (folder / 'behavioral-validation.json').write_text(json.dumps(evidence,indent=2))
         for tool in scan['tools']:
             results[tool] = run_tool(tool, scan['profile'], folder, scan['id'], target)
             (folder / 'progress.json').write_text(json.dumps(results, indent=2))

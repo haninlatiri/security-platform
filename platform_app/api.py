@@ -20,7 +20,7 @@ TOKEN = os.environ.get('PLATFORM_API_KEY', '')
 if len(TOKEN) < 32:
     raise RuntimeError('PLATFORM_API_KEY must contain at least 32 characters')
 
-app = FastAPI(title='Security Platform', version='0.1.0', description='Laboratoire privé SAST / DAST / SCA. Cible fixe : Juice Shop.')
+app = FastAPI(title='Security Platform', version='0.2.0', description='Laboratoire privé SAST / DAST / SCA : Juice Shop et benchmark par révision.')
 key_header = APIKeyHeader(name='X-API-Key', auto_error=False)
 
 
@@ -79,9 +79,16 @@ async def snapshot(revision: str, request: Request):
     return {'revision': revision, 'source_digest': digest}
 
 
+@app.get('/snapshots', dependencies=[Depends(authenticate)])
+def snapshots():
+    folder = DATA / 'snapshots'
+    return [{'revision':p.name,'source_digest':(p / 'digest').read_text()} for p in sorted(folder.glob('*'))
+            if re.fullmatch(r'[a-f0-9]{40}',p.name) and (p / 'digest').is_file()][:100]
+
+
 @app.get('/health')
 def health():
-    return {'status': 'ok', 'target': 'juice-shop', 'version': '0.1.0'}
+    return {'status': 'ok', 'targets': ['juice-shop','benchmark'], 'version': '0.2.0'}
 
 
 @app.get('/', response_class=HTMLResponse)
@@ -153,3 +160,17 @@ def compare(before: uuid.UUID, after: uuid.UUID):
             'removed': [ai[k] for k in sorted(ai.keys() - bi.keys())],
             'unchanged': len(ai.keys() & bi.keys()),
             'note': 'Différence d’alertes, pas une mesure de vrais/faux positifs. Les bases CVE peuvent évoluer.'}
+
+
+@app.get('/evaluation', dependencies=[Depends(authenticate)])
+def evaluation(before: uuid.UUID, after: uuid.UUID):
+    compare(before, after)
+    from scripts.evaluate import evaluate
+    documents = []
+    for scan_id in (before,after):
+        folder = DATA / 'reports' / str(scan_id)
+        doc = json.loads((folder / 'summary.json').read_text())
+        if doc.get('target') != 'benchmark' or 'semgrep' not in doc['tools']:
+            raise HTTPException(422, 'Évaluation réservée au corpus benchmark et à Semgrep')
+        documents.append(evaluate(folder / 'semgrep.json', DATA / 'snapshots' / doc['source_commit'] / 'app.js'))
+    return {'before':documents[0],'after':documents[1]}

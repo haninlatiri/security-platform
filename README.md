@@ -1,79 +1,142 @@
-# Plateforme de détection de vulnérabilités web
+# Security Platform
 
-Prototype pédagogique : FastAPI + worker SQLite + Semgrep (SAST) + ZAP baseline (DAST passif) + Trivy (SCA). Cible autorisée fixe : OWASP Juice Shop. Aucun endpoint ne reçoit une commande shell ou une URL arbitraire.
+Plateforme pédagogique de détection de vulnérabilités web : **Semgrep (SAST), OWASP ZAP baseline (DAST), Trivy (SCA)**, API FastAPI, worker SQLite, Docker, GitHub Actions et AWS EC2.
 
-## Architecture et accès
+## Livrables
 
-GitHub Actions → API privée → file SQLite → worker séquentiel → conteneurs d'analyse → rapports JSON/HTML. L'API et le worker sont des services systemd distincts ; un redémarrage du worker marque explicitement les scans interrompus comme échoués. Maximum cinq scans en attente/en cours.
+- [Rapport technique](deliverables/Rapport-technique.md) : conception, méthode d’évaluation, résultats et limites.
+- [Guide de démonstration](deliverables/Guide-demonstration.md) : scénario, commandes et dépannage.
+- [Présentation PowerPoint](deliverables/Presentation-projet-livraison.pptx) : support de soutenance.
+- [Évaluation HTML](results/evaluation/evaluation.html), [métriques JSON](results/evaluation/metrics.json) et [décisions CSV](results/evaluation/cases.csv).
+- [Validation](VALIDATION.md) et [pipeline](.github/workflows/security.yml).
 
-API : `127.0.0.1:8001`. Application cible : `127.0.0.1:3000`. Ne pas ouvrir ces ports dans le groupe de sécurité AWS. Le worker dispose de l'accès Docker et donc de privilèges élevés : environnement de laboratoire dédié, sans données réelles. Clé API générée dans `.env`, droits 600, jamais versionnée.
+## Fonctionnement
 
-Sur Windows, ouvrir un tunnel (adapter clé et IP actuelle) :
+Un push vers main déclenche les tests de l’API puis publie un snapshot du benchmark identifié par le SHA Git. Le worker construit le conteneur correspondant, vérifie ses comportements, lance les analyses de référence et enrichies, puis le pipeline calcule les métriques et analyse Juice Shop. Les résultats bruts et synthèses sont archivés 30 jours dans les artifacts GitHub.
+
+Le tableau de bord permet de lancer un scan, consulter son état, télécharger les rapports et comparer deux analyses. L’évaluation des six cas SAST contrôlés est accessible depuis le tableau de bord et l’API.
+
+### Cibles
+
+| Cible | Usage | Déploiement |
+|---|---|---|
+| Juice Shop | Application de référence à un commit précis | Conteneur permanent, code aligné sur l’image |
+| Benchmark du dépôt | Cas vulnérables et contrôles bénins | Conteneur temporaire reconstruit depuis le commit poussé |
+
+Les modifications du benchmark déclenchent son déploiement automatique. Les modifications de la plateforme déclenchent aussi le workflow, mais la mise à jour des services FastAPI/worker reste une opération d’administration via SSH. Le pipeline ne modifie pas le code upstream de Juice Shop.
+
+## Accès au laboratoire existant
+
+Dans PowerShell Windows, remplacer l’adresse si EC2 a redémarré :
 
 ```powershell
-ssh -i "C:\Users\Hanin\Downloads\security-platform-key.pem" -N -L 8001:127.0.0.1:8001 -L 3000:127.0.0.1:3000 ubuntu@3.93.2.164
+ssh -i "C:\Users\Hanin\Downloads\security-platform-key.pem" -N -L 8001:127.0.0.1:8001 -L 3000:127.0.0.1:3000 ubuntu@ADRESSE_IP_ACTUELLE
 ```
 
-Consulter `http://localhost:8001/` pour le tableau de bord, `/docs` pour Swagger et `/health` pour la disponibilité. Sur EC2, afficher la clé uniquement dans son terminal privé :
+- Tableau de bord : http://localhost:8001
+- Swagger : http://localhost:8001/docs
+- Disponibilité : http://localhost:8001/health
+- Juice Shop : http://localhost:3000
+
+Pour obtenir la clé API dans son terminal privé EC2 :
 
 ```bash
-cd ~/security-platform/platform
-sed -n 's/^PLATFORM_API_KEY=//p' .env
+sed -n 's/^PLATFORM_API_KEY=//p' ~/security-platform/platform/.env
 ```
 
-Coller cette clé dans le tableau de bord, ou dans le bouton Authorize de Swagger (en-tête X-API-Key). Ne pas la transmettre dans le chat.
+Ne pas partager cette valeur. La saisir dans le tableau de bord ou dans Authorize sur Swagger. L’en-tête attendu est X-API-Key. Aucune ouverture publique des ports 3000/8001 n’est nécessaire.
 
-## Installation
+## Installation sur une nouvelle VM
 
-Prérequis : Ubuntu, Python 3 avec venv, Docker, Git, conteneur `juice-shop` existant avec label OCI de révision Git et utilisateur `ubuntu` membre du groupe docker. Exécuter `bash deploy.sh` depuis un dossier sous `/home/ubuntu`. L'installation clone le code Juice Shop au commit indiqué par l'image déployée et fige les images des scanners par digest dans `.env`. Les bases CVE restent évolutives ; les rapports bruts sont conservés. Une mise à jour de la cible exige de mettre à jour ensemble code et image, puis de refaire la validation.
+Configuration de départ testée : Ubuntu 24.04 LTS, x86_64, 2 vCPU, 8 Gio RAM, 40 Gio gp3. Utilisateur `ubuntu`, compte AWS et accès GitHub configurés par le propriétaire.
+
+```bash
+sudo apt update
+sudo apt install -y docker.io docker-compose-v2 git python3-venv
+sudo systemctl enable --now docker
+sudo usermod -aG docker ubuntu
+```
+
+Se reconnecter en SSH pour appliquer le groupe Docker, puis cloner le dépôt sous `/home/ubuntu/security-platform/platform` et exécuter :
+
+```bash
+python3 scripts/bootstrap.py
+```
+
+Le bootstrap crée le réseau et Juice Shop avec l’image verrouillée. deploy.sh crée le venv, génère la clé privée, clone la révision Juice Shop, télécharge les scanners figés et installe les deux services systemd. Les références publiques sont dans config/images.lock.json. Le script suppose Ubuntu, systemd et l’utilisateur ubuntu. Il ne crée pas automatiquement une instance AWS ni ses règles réseau.
+
+L’installation existante conserve sa configuration `.env`. Pour une reproduction stricte, utiliser le lockfile et une nouvelle installation plutôt que mélanger une ancienne source et une nouvelle image. Les bases CVE restent évolutives.
+
+## GitHub Actions
+
+Installer un runner Linux x64 dédié au dépôt privé avec le label `security-lab`, le lancer comme service et enregistrer le Repository secret `PLATFORM_API_KEY` avec la valeur EC2. Le workflow appelle l’API locale depuis le runner. Ne pas activer son exécution sur du code de contributeurs non fiables.
+
+Le workflow est déclenché sur push vers main ou manuellement. Les fichiers collectés sont sous :
+
+```text
+ci-reports/
+  benchmark/baseline/
+  benchmark/enhanced/
+  evaluation/metrics.json
+  evaluation/cases.csv
+  evaluation/evaluation.html
+  juice-shop/enhanced/
+```
+
+Chaque scan conserve semgrep.json, trivy.json, zap.json, zap.html, les logs, progress.json, summary.json et report.html. Le benchmark ajoute deployment.log et behavioral-validation.json. Les archives temporaires de ses images sont supprimées après analyse.
 
 ## API
 
-- `GET /health` : état public, sans données sensibles.
-- `POST /scans` : `{ "profile": "baseline", "tools": ["semgrep", "trivy", "zap"] }`, retourne HTTP 202 et un ID.
-- `GET /scans` : historique des 100 dernières analyses.
-- `GET /scans/{id}` : état et fichiers disponibles.
-- `GET /scans/{id}/reports/{filename}` : téléchargement authentifié.
-- `GET /compare?before=UUID&after=UUID` : différences d'alertes pour un même commit.
+| Méthode | Route | Fonction |
+|---|---|---|
+| GET | /health | Disponibilité publique |
+| GET | /snapshots | Révisions benchmark disponibles |
+| PUT | /snapshots/{sha} | Publication authentifiée de trois fichiers JSON |
+| POST | /scans | Mise en file d’une analyse |
+| GET | /scans | Historique des 100 dernières analyses |
+| GET | /scans/{id} | État, métadonnées, fichiers |
+| GET | /scans/{id}/reports/{filename} | Téléchargement authentifié |
+| GET | /compare?before=UUID&after=UUID | Différence d’alertes sur une même version |
+| GET | /evaluation?before=UUID&after=UUID | Métriques SAST sur le benchmark |
 
-Le profil enhanced ajoute `rules/custom.yml`. Le profil baseline utilise seulement `rules/baseline.yml`. La configuration de base contient deux règles locales explicites, pas l'ensemble des règles de sécurité Semgrep. Les autres outils sont identiques entre profils.
+Exemple de requête de scan :
 
-Périmètre SAST : les fragments pédagogiques `data/static/codefixes/**` (parfois volontairement non parsables) et la bibliothèque embarquée `frontend/src/assets/private/three.js` sont exclus. Ces exclusions, ainsi que les fichiers ignorés par Semgrep, limitent la couverture et sont à mentionner dans l'évaluation.
-
-Trivy analyse une archive en lecture seule de l'image Docker exacte de Juice Shop et ses dépendances installées (ainsi que les paquets système). Le dépôt cible ne contient pas de lockfile exploitable : scanner son seul code source donnerait zéro fichier de dépendances analysé. Le conteneur Trivy n'accède pas au socket Docker.
-
-Rapports par scan : `semgrep.json`, `trivy.json`, `zap.json`, `zap.html`, logs, `progress.json`, `summary.json`, `report.html`. Un code ZAP 1 ou 2 représente des alertes et ne constitue pas une panne ; le rapport doit également exister et être valide. Toute erreur de scanner est signalée dans l'état final, jamais transformée en absence de vulnérabilités.
-
-## CI/CD
-
-Le workflow fourni nécessite un dépôt GitHub privé, un runner Linux dédié sur EC2 avec les labels `self-hosted`, `linux`, `security-lab`, et le secret de dépôt `PLATFORM_API_KEY`. Installer le runner depuis GitHub → Settings → Actions → Runners et suivre les commandes officielles dans le terminal de la VM. Le workflow est déclenché sur push vers main ou manuellement et archive les rapports 30 jours. Aucun runner n'est encore enregistré automatiquement et aucun dépôt n'est créé par ce prototype.
-
-**Périmètre du workflow actuel :** les modifications du dépôt de la plateforme déclenchent une nouvelle analyse de la version Juice Shop fixée sur EC2. Il ne déploie pas automatiquement le code d'un dépôt cible modifié. Cette évolution nécessite un dépôt cible identifié, une politique de commits autorisés et un déploiement cohérent de la même révision pour SAST/SCA/DAST. Ne pas présenter cette fonction comme déjà livrée.
-
-## Évaluation et démonstration
-
-1. Montrer `/health`, les conteneurs et les services systemd.
-2. Lancer baseline, attendre la fin et télécharger les rapports.
-3. Lancer enhanced sur le même commit ; appeler `/compare`.
-4. Examiner manuellement les nouvelles alertes avec le code source et documenter TP/FP.
-5. Montrer les rapports bruts et les erreurs éventuelles, puis le workflow après configuration GitHub.
-
-`fixtures/rules.js` est un corpus contrôlé avec cinq positifs et cinq négatifs annotés. Il sert uniquement à vérifier les motifs des règles. Il ne constitue pas une vérité terrain Juice Shop. Pour mesurer précision et rappel sur l'application : définir les vulnérabilités attendues pour un commit donné, associer chaque alerte à un cas, documenter les non-détections et les alertes hors corpus. Ne pas calculer des faux négatifs à partir du seul nombre de challenges Juice Shop.
-
-Précision = TP/(TP+FP), rappel = TP/(TP+FN), F1 = 2PR/(P+R), valeur non définie si dénominateur nul. L'absence d'alerte n'établit pas l'absence de vulnérabilité. ZAP baseline ne couvre pas les injections actives, les parcours authentifiés ou toute la logique métier d'une SPA. Trivy détecte des dépendances vulnérables connues sans prouver leur exploitabilité. Les règles personnalisées signalent des usages à examiner.
-
-## Exploitation
-
-```bash
-sudo systemctl status security-platform-api security-platform-worker
-journalctl -u security-platform-worker -n 50 --no-pager
-sudo systemctl restart security-platform-api security-platform-worker
+```json
+{"target":"benchmark","revision":"SHA_GIT_COMPLET_40_CARACTERES","profile":"enhanced","tools":["semgrep","trivy","zap"]}
 ```
 
-Les rapports sont dans `data/reports/`. Pas de suppression automatique ; surveiller le stockage. SonarQube, npm audit, crAPI, Roundcube, HTTPS public et une évaluation complète sont hors de cette première version.
+Pour Juice Shop, utiliser target=juice-shop et omettre revision. Le SHA benchmark doit avoir été publié avant le scan. Un snapshot existant est immuable et limité à 2 Mo. L’API ne reçoit ni URL de scan externe ni commande shell.
+
+## Évaluation
+
+Le corpus benchmark contient trois cas vulnérables et trois contrôles bénins. Le calcul est réalisé par cas et non par nombre d’alertes. Sur le corpus vérifié :
+
+| Profil | TP | FP | FN | TN | Précision | Rappel | F1 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Référence | 1 | 0 | 2 | 3 | 100 % | 33,3 % | 0,50 |
+| Enrichi | 3 | 2 | 0 | 1 | 60 % | 100 % | 0,75 |
+
+Ces mesures concernent uniquement le corpus SAST contrôlé. Elles ne décrivent pas l’efficacité générale de Semgrep ou la couverture globale de Juice Shop. Les alertes SCA et DAST ne constituent pas la même unité et ne s’additionnent pas en vulnérabilités confirmées.
+
+La règle XSS de référence utilise le suivi de flux Semgrep. Les règles personnalisées MD5, jwt.decode et TLS restent des motifs à examiner. Un checksum MD5 informatif ou un décodage suivi de jwt.verify illustrent des faux positifs. Les exclusions SAST de Juice Shop concernent les fragments pédagogiques data/static/codefixes et la bibliothèque embarquée three.js. ZAP baseline est passif, sans authentification. Trivy lit une archive de l’image exacte, sans socket Docker monté.
+
+## Tests et exploitation
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python scripts/check_rules.py
+systemctl is-active security-platform-api security-platform-worker
+journalctl -u security-platform-worker -n 50 --no-pager
+```
+
+L’API et le worker tournent dans `/home/ubuntu/security-platform/platform`. Les rapports persistants sont dans data/reports et les snapshots dans data/snapshots. Le redémarrage du worker marque ses analyses interrompues comme échouées. Il n’y a pas de purge automatique des rapports EC2 : surveiller le disque et sauvegarder les éléments utiles.
+
+Le worker possède un accès Docker privilégié sur l’hôte. Utiliser une VM de laboratoire dédiée, des données fictives et un dépôt privé. Le benchmark n’a aucun montage de données hôtes et fonctionne sans privilèges, avec un système de fichiers en lecture seule et des limites de ressources. Cette version n’est pas un service multiutilisateur public.
 
 ## Références
 
-- https://www.zaproxy.org/docs/docker/baseline-scan/
 - https://semgrep.dev/docs/cli-reference
+- https://www.zaproxy.org/docs/docker/baseline-scan/
 - https://trivy.dev/docs/latest/target/filesystem/
+- https://docs.docker.com/engine/containers/run/

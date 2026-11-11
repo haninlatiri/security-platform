@@ -30,7 +30,7 @@ def evaluate(report, source):
     recall = tp/(tp+fn) if tp+fn else None
     f1 = 2*tp/(2*tp+fp+fn) if 2*tp+fp+fn else None
     return {**counts,'precision':precision,'recall':recall,'f1':f1,'cases':cases,
-            'scope':'Six declared SAST cases in the controlled benchmark. Case-level, not finding-level. Not generalizable to Juice Shop.'}
+            'scope':f'{len(cases)} declared SAST cases in the controlled benchmark. Case-level, not finding-level. Not generalizable to Juice Shop.'}
 
 
 def main():

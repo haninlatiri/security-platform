@@ -13,7 +13,7 @@ app.get('/hash', (req, res) => {
 // CASE: jwt-unverified ; vulnerable ; CWE-347
 app.get('/token', (req, res) => {
   const claims = jwt.decode(String(req.query.token || ''));
-  res.json({trustedIdentity: claims});
+  res.json({trustedIdentity: claims, protectedData: claims && claims.role === 'admin' ? 'lab-private' : 'denied'});
 });
 // CASE: reflected-xss ; vulnerable ; CWE-79
 app.get('/echo', (req, res) => {

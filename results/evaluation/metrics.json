@@ -1,0 +1,146 @@
+{
+  "baseline": {
+    "TP": 1,
+    "FP": 0,
+    "FN": 2,
+    "TN": 3,
+    "precision": 1.0,
+    "recall": 0.3333333333333333,
+    "f1": 0.5,
+    "cases": [
+      {
+        "id": "md5-password",
+        "vulnerable": true,
+        "start": 8,
+        "end": 12,
+        "rules": [],
+        "detected": false,
+        "classification": "FN"
+      },
+      {
+        "id": "jwt-unverified",
+        "vulnerable": true,
+        "start": 13,
+        "end": 17,
+        "rules": [],
+        "detected": false,
+        "classification": "FN"
+      },
+      {
+        "id": "reflected-xss",
+        "vulnerable": true,
+        "start": 18,
+        "end": 21,
+        "rules": [
+          "rules.express-reflected-xss"
+        ],
+        "detected": true,
+        "classification": "TP"
+      },
+      {
+        "id": "md5-checksum",
+        "vulnerable": false,
+        "start": 22,
+        "end": 25,
+        "rules": [],
+        "detected": false,
+        "classification": "TN"
+      },
+      {
+        "id": "jwt-verified",
+        "vulnerable": false,
+        "start": 26,
+        "end": 31,
+        "rules": [],
+        "detected": false,
+        "classification": "TN"
+      },
+      {
+        "id": "sha256",
+        "vulnerable": false,
+        "start": 32,
+        "end": 34,
+        "rules": [],
+        "detected": false,
+        "classification": "TN"
+      }
+    ],
+    "scope": "Six declared SAST cases in the controlled benchmark. Case-level, not finding-level. Not generalizable to Juice Shop."
+  },
+  "enhanced": {
+    "TP": 3,
+    "FP": 2,
+    "FN": 0,
+    "TN": 1,
+    "precision": 0.6,
+    "recall": 1.0,
+    "f1": 0.75,
+    "cases": [
+      {
+        "id": "md5-password",
+        "vulnerable": true,
+        "start": 8,
+        "end": 12,
+        "rules": [
+          "rules.custom-weak-md5"
+        ],
+        "detected": true,
+        "classification": "TP"
+      },
+      {
+        "id": "jwt-unverified",
+        "vulnerable": true,
+        "start": 13,
+        "end": 17,
+        "rules": [
+          "rules.custom-jwt-without-verification"
+        ],
+        "detected": true,
+        "classification": "TP"
+      },
+      {
+        "id": "reflected-xss",
+        "vulnerable": true,
+        "start": 18,
+        "end": 21,
+        "rules": [
+          "rules.express-reflected-xss"
+        ],
+        "detected": true,
+        "classification": "TP"
+      },
+      {
+        "id": "md5-checksum",
+        "vulnerable": false,
+        "start": 22,
+        "end": 25,
+        "rules": [
+          "rules.custom-weak-md5"
+        ],
+        "detected": true,
+        "classification": "FP"
+      },
+      {
+        "id": "jwt-verified",
+        "vulnerable": false,
+        "start": 26,
+        "end": 31,
+        "rules": [
+          "rules.custom-jwt-without-verification"
+        ],
+        "detected": true,
+        "classification": "FP"
+      },
+      {
+        "id": "sha256",
+        "vulnerable": false,
+        "start": 32,
+        "end": 34,
+        "rules": [],
+        "detected": false,
+        "classification": "TN"
+      }
+    ],
+    "scope": "Six declared SAST cases in the controlled benchmark. Case-level, not finding-level. Not generalizable to Juice Shop."
+  }
+}

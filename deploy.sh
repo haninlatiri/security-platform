@@ -20,6 +20,9 @@ for pair in semgrep:semgrep/semgrep:latest trivy:aquasec/trivy:latest zap:ghcr.i
   tool=${pair%%:*}; image=${pair#*:}
   variable=$(printf '%s_IMAGE' "$tool" | tr '[:lower:]' '[:upper:]')
   if ! grep -q "^${variable}=" .env; then
+    if [ -f config/images.lock.json ]; then
+      image=$(python3 -c 'import json,sys; print(json.load(open("config/images.lock.json"))[sys.argv[1]])' "$variable")
+    fi
     docker pull "$image"
     digest=$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')
     printf '%s=%s\n' "$variable" "$digest" >> .env
@@ -32,8 +35,9 @@ if [ ! -f data/target-image.tar ]; then
   docker save -o data/target-image.tar "$(docker inspect juice-shop --format '{{.Image}}')"
 fi
 if ! grep -q '^BENCHMARK_BASE_IMAGE=' .env; then
-  docker pull node:22-alpine
-  printf 'BENCHMARK_BASE_IMAGE=%s\n' "$(docker image inspect node:22-alpine --format '{{index .RepoDigests 0}}')" >> .env
+  base_image=$(python3 -c 'import json; print(json.load(open("config/images.lock.json"))["BENCHMARK_BASE_IMAGE"])' 2>/dev/null || printf node:22-alpine)
+  docker pull "$base_image"
+  printf 'BENCHMARK_BASE_IMAGE=%s\n' "$(docker image inspect "$base_image" --format '{{index .RepoDigests 0}}')" >> .env
 fi
 for service in api worker; do
   if [ "$service" = api ]; then

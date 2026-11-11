@@ -1,5 +1,17 @@
 # Validation du prototype — 11 novembre 2026
 
+## Livraison étendue
+
+Pipeline complet vérifié : https://github.com/haninlatiri/security-platform/actions/runs/43012672942 (succès). Il inclut les tests de l’API, deux constructions/déploiements du benchmark, les trois outils sur chacun des profils, le calcul des métriques, le scan de Juice Shop et les artifacts. Les métriques par cas du benchmark sont dans results/evaluation : baseline TP=1, FP=0, FN=2, TN=3 ; enhanced TP=3, FP=2, FN=0, TN=1. Le test de l’endpoint /evaluation retourne les mêmes valeurs.
+
+Le tableau de bord a passé un test Chrome headless avec des données synthétiques : connexion, affichage de l’historique et sélection du scan « Avant ». Les rendus desktop et mobile ont été générés. Les tests de l’API ont été exécutés sur Ubuntu : authentification, validation, immuabilité, chemins interdits, taille et métriques.
+
+La présentation comporte 12 slides avec tables éditables. Le PowerPoint a passé les contrôles de structure, de géométrie et d’import Artifact Tool. Les diapositives ont été rendues et inspectées. Il n’a pas été ouvert dans PowerPoint natif.
+
+Les données historiques ci-dessous décrivent la première version et ses limites de validation à cette date. La nouvelle version ajoute un benchmark versionné ; Juice Shop reste à sa révision de référence.
+
+## Historique initial
+
 Déploiement réel sur EC2 Ubuntu, API privée port 8001, services API et worker actifs. Cible Juice Shop commit `266448aba68cd8ba5915f526a128da4fa7bc3f9f`. Images scanners figées par digest dans le fichier privé `.env` sur EC2.
 
 Tests réussis : disponibilité HTTP 200, accès non authentifié aux scans refusé HTTP 401, outil inconnu et liste vide refusés HTTP 422, création de scan HTTP 202. Corpus contrôlé : 5 vrais positifs, 0 faux positif, 0 faux négatif sur cinq cas positifs et cinq cas négatifs. Ces résultats ne mesurent pas l'efficacité sur Juice Shop.
