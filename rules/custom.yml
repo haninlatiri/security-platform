@@ -1,0 +1,22 @@
+rules:
+  - id: custom-jwt-without-verification
+    languages: [javascript, typescript]
+    message: jwt.decode lit un jeton sans vérifier sa signature ; vérifier son utilisation (CWE-347).
+    severity: WARNING
+    pattern: jwt.decode(...)
+    metadata:
+      cwe: CWE-347
+  - id: custom-tls-verification-disabled
+    languages: [javascript, typescript]
+    message: Vérification du certificat TLS désactivée (CWE-295).
+    severity: ERROR
+    pattern: '{..., rejectUnauthorized: false, ...}'
+    metadata:
+      cwe: CWE-295
+  - id: custom-weak-md5
+    languages: [javascript, typescript]
+    message: MD5 détecté ; examiner si cet usage exige une empreinte cryptographique sûre (CWE-327).
+    severity: WARNING
+    pattern: $CRYPTO.createHash('md5')
+    metadata:
+      cwe: CWE-327

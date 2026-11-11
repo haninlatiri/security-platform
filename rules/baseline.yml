@@ -1,0 +1,15 @@
+rules:
+  - id: javascript-eval
+    languages: [javascript, typescript]
+    message: Évaluation dynamique de code à examiner (CWE-95).
+    severity: WARNING
+    pattern: eval(...)
+    metadata:
+      cwe: CWE-95
+  - id: javascript-exec
+    languages: [javascript, typescript]
+    message: Commande système à examiner (CWE-78).
+    severity: WARNING
+    pattern: $CP.exec(...)
+    metadata:
+      cwe: CWE-78

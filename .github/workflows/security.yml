@@ -1,0 +1,28 @@
+name: Security laboratory
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: security-laboratory
+  cancel-in-progress: false
+jobs:
+  scan:
+    # Runner privé dédié, installé sur EC2. Ne pas utiliser sur des PR non fiables.
+    runs-on: [self-hosted, linux, security-lab]
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trigger and collect
+        env:
+          PLATFORM_URL: http://127.0.0.1:8001
+          PLATFORM_API_KEY: ${{ secrets.PLATFORM_API_KEY }}
+        run: python3 scripts/ci_scan.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports-${{ github.sha }}
+          path: ci-reports/
+          retention-days: 30
