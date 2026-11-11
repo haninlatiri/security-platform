@@ -2,10 +2,14 @@ import hmac
 import json
 import os
 import uuid
+import hashlib
+import shutil
+import tempfile
+import re
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Security
+from fastapi import Depends, FastAPI, HTTPException, Security, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field
@@ -26,8 +30,53 @@ def authenticate(key: str | None = Security(key_header)):
 
 
 class ScanRequest(BaseModel):
+    target: Literal['juice-shop', 'benchmark'] = 'juice-shop'
+    revision: str | None = Field(default=None, pattern=r'^[a-f0-9]{40}$')
     profile: Literal['baseline', 'enhanced'] = 'enhanced'
     tools: list[Literal['semgrep', 'trivy', 'zap']] = Field(default_factory=lambda: ['semgrep', 'trivy', 'zap'], min_length=1, max_length=3)
+
+
+@app.put('/snapshots/{revision}', dependencies=[Depends(authenticate)])
+async def snapshot(revision: str, request: Request):
+    if not re.fullmatch(r'[a-f0-9]{40}', revision):
+        raise HTTPException(422, 'SHA Git complet requis')
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > 2_000_000:
+            raise HTTPException(413, 'Snapshot trop volumineux')
+    try:
+        files = json.loads(body)
+        if not isinstance(files, dict) or set(files) != {'app.js', 'package.json', 'package-lock.json'}:
+            raise ValueError()
+        if any(not isinstance(v, str) for v in files.values()):
+            raise ValueError()
+        json.loads(files['package.json'])
+        json.loads(files['package-lock.json'])
+    except (ValueError, TypeError):
+        raise HTTPException(422, 'Trois fichiers attendus : app.js, package.json, package-lock.json')
+    digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+    parent = DATA / 'snapshots'
+    parent.mkdir(exist_ok=True)
+    destination = parent / revision
+    if destination.exists():
+        if (destination / 'digest').read_text() != digest:
+            raise HTTPException(409, 'Une révision publiée est immuable')
+    else:
+        temp = Path(tempfile.mkdtemp(dir=parent))
+        try:
+            for name, content in files.items():
+                (temp / name).write_text(content, encoding='utf-8')
+            (temp / 'digest').write_text(digest)
+            try:
+                temp.rename(destination)
+            except OSError:
+                if not destination.exists() or (destination / 'digest').read_text() != digest:
+                    raise HTTPException(409, 'Publication concurrente incompatible')
+        finally:
+            if temp.exists():
+                shutil.rmtree(temp)
+    return {'revision': revision, 'source_digest': digest}
 
 
 @app.get('/health')
@@ -42,13 +91,17 @@ def dashboard():
 
 @app.post('/scans', status_code=202, dependencies=[Depends(authenticate)])
 def create_scan(body: ScanRequest):
+    if body.target == 'benchmark' and (not body.revision or not (DATA / 'snapshots' / body.revision / 'digest').is_file()):
+        raise HTTPException(422, 'Publier le snapshot avant le scan benchmark')
+    if body.target == 'juice-shop' and body.revision:
+        raise HTTPException(422, 'Juice Shop utilise la révision installée')
     scan_id = str(uuid.uuid4())
     with connect() as db:
         db.execute('BEGIN IMMEDIATE')
         if db.execute("SELECT count(*) FROM scans WHERE status IN ('queued','running')").fetchone()[0] >= 5:
             raise HTTPException(429, 'File pleine, réessayez après les scans en cours')
-        db.execute('INSERT INTO scans (id,created_at,status,profile,tools) VALUES (?,?,?,?,?)',
-                   (scan_id, now(), 'queued', body.profile, json.dumps(list(dict.fromkeys(body.tools)))))
+        db.execute('INSERT INTO scans (id,created_at,status,profile,tools,target,revision) VALUES (?,?,?,?,?,?,?)',
+                   (scan_id, now(), 'queued', body.profile, json.dumps(list(dict.fromkeys(body.tools))),body.target,body.revision))
     return {'id': scan_id, 'status': 'queued'}
 
 
@@ -90,7 +143,7 @@ def compare(before: uuid.UUID, after: uuid.UUID):
     a, b = findings(before), findings(after)
     if set(a['tools']) != set(b['tools']) or any(v['status'] != 'completed' for doc in (a,b) for v in doc['tools'].values()):
         raise HTTPException(409, 'Comparer des analyses complètes avec les mêmes outils')
-    if a['source_commit'] != b['source_commit']:
+    if a.get('target') != b.get('target') or a['source_commit'] != b['source_commit'] or a.get('source_digest') != b.get('source_digest'):
         raise HTTPException(409, 'Les analyses doivent porter sur le même commit')
     def index(doc):
         return {json.dumps([f['tool'], f['rule'], f['location']], sort_keys=True): f for f in doc['findings']}

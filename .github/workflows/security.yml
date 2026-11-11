@@ -12,13 +12,35 @@ jobs:
   scan:
     # Runner privé dédié, installé sur EC2. Ne pas utiliser sur des PR non fiables.
     runs-on: [self-hosted, linux, security-lab]
-    timeout-minutes: 65
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Trigger and collect
+      - name: Test platform contracts
+        run: |
+          python3 -m venv .ci-venv
+          .ci-venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+          .ci-venv/bin/python -m unittest discover -s tests -v
+      - name: Deploy and scan benchmark - baseline
         env:
           PLATFORM_URL: http://127.0.0.1:8001
           PLATFORM_API_KEY: ${{ secrets.PLATFORM_API_KEY }}
+          SCAN_TARGET: benchmark
+          SCAN_PROFILE: baseline
+        run: python3 scripts/ci_scan.py
+      - name: Deploy and scan benchmark - enhanced
+        env:
+          PLATFORM_URL: http://127.0.0.1:8001
+          PLATFORM_API_KEY: ${{ secrets.PLATFORM_API_KEY }}
+          SCAN_TARGET: benchmark
+          SCAN_PROFILE: enhanced
+        run: python3 scripts/ci_scan.py
+      - name: Evaluate controlled corpus
+        run: python3 scripts/evaluate.py ci-reports/benchmark/baseline/semgrep.json ci-reports/benchmark/enhanced/semgrep.json benchmark/app.js ci-reports/evaluation
+      - name: Scan Juice Shop
+        env:
+          PLATFORM_URL: http://127.0.0.1:8001
+          PLATFORM_API_KEY: ${{ secrets.PLATFORM_API_KEY }}
+          SCAN_TARGET: juice-shop
         run: python3 scripts/ci_scan.py
       - uses: actions/upload-artifact@v4
         if: always()

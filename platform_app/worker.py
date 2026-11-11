@@ -6,27 +6,28 @@ from pathlib import Path
 
 from .reporting import write_summary
 from .store import DATA, ROOT, connect, now, serialize, update
+from .deployment import deploy
 
 SOURCE = ROOT / 'sources' / 'juice-shop'
 
 
-def run_tool(tool, profile, folder, scan_id):
+def run_tool(tool, profile, folder, scan_id, target):
     name = f'security-scan-{scan_id}-{tool}'
     image = os.environ[tool.upper() + '_IMAGE']
     args = ['docker', 'run', '--rm', '--name', name, '--memory', '3g', '--cpus', '2']
     if tool == 'semgrep':
-        args += ['-v', f'{SOURCE}:/src:ro', '-v', f'{ROOT / "rules"}:/rules:ro', image,
+        args += ['-v', f'{target["source"]}:/src:ro', '-v', f'{ROOT / "rules"}:/rules:ro', image,
                  'semgrep', 'scan', '--metrics=off', '--disable-version-check', '--json', '--config', '/rules/baseline.yml']
         if profile == 'enhanced':
             args += ['--config', '/rules/custom.yml']
         args += ['--exclude', 'data/static/codefixes/**', '--exclude', 'frontend/src/assets/private/three.js', '/src']
     elif tool == 'trivy':
-        args += ['-v', f'{DATA / "target-image.tar"}:/target-image.tar:ro', '-v', f'{DATA / "cache"}:/root/.cache/', image,
+        args += ['-v', f'{target["archive"]}:/target-image.tar:ro', '-v', f'{DATA / "cache"}:/root/.cache/', image,
                  'image', '--scanners', 'vuln', '--format', 'json', '--input', '/target-image.tar']
     else:
         folder.chmod(0o777)  # ZAP writes as its unprivileged container user.
         args += ['--network', 'security-lab', '-v', f'{folder}:/zap/wrk:rw', image,
-                 'zap-baseline.py', '-t', 'http://juice-shop:3000', '-m', '1', '-T', '5',
+                 'zap-baseline.py', '-t', target['url'], '-m', '1', '-T', '5',
                  '-J', 'zap.json', '-r', 'zap.html']
     started = now()
     try:
@@ -51,13 +52,23 @@ def run_tool(tool, profile, folder, scan_id):
 def execute(scan):
     folder = DATA / 'reports' / scan['id']
     folder.mkdir(parents=True, exist_ok=True)
-    commit = subprocess.check_output(['git', '-C', str(SOURCE), 'rev-parse', 'HEAD'], text=True).strip()
+    if scan['target'] == 'benchmark':
+        target = deploy(scan['revision'], scan['id'], folder)
+    else:
+        commit = subprocess.check_output(['git', '-C', str(SOURCE), 'rev-parse', 'HEAD'], text=True).strip()
+        target = {'source':SOURCE,'commit':commit,'image':os.environ.get('TARGET_IMAGE',''),
+                  'archive':DATA / 'target-image.tar','url':'http://juice-shop:3000','digest':None}
     results = {}
-    for tool in scan['tools']:
-        results[tool] = run_tool(tool, scan['profile'], folder, scan['id'])
-        (folder / 'progress.json').write_text(json.dumps(results, indent=2))
-    metadata = {'scan_id': scan['id'], 'profile': scan['profile'], 'source_commit': commit,
-                'finished_at': now(), 'target': 'juice-shop', 'target_image': os.environ.get('TARGET_IMAGE', '')}
+    try:
+        for tool in scan['tools']:
+            results[tool] = run_tool(tool, scan['profile'], folder, scan['id'], target)
+            (folder / 'progress.json').write_text(json.dumps(results, indent=2))
+    finally:
+        if target.get('container'):
+            subprocess.run(['docker','rm','-f',target['container']],capture_output=True)
+            target['archive'].unlink(missing_ok=True)
+    metadata = {'scan_id': scan['id'], 'profile': scan['profile'], 'source_commit': target['commit'],
+                'source_digest':target['digest'], 'finished_at': now(), 'target': scan['target'], 'target_image': target['image']}
     summary = write_summary(folder, metadata, results)
     status = 'completed' if all(r['status'] == 'completed' for r in results.values()) else 'failed'
     update(scan['id'], status=status, finished_at=now(), summary=json.dumps({k:v for k,v in summary.items() if k != 'findings'}))

@@ -31,6 +31,10 @@ fi
 if [ ! -f data/target-image.tar ]; then
   docker save -o data/target-image.tar "$(docker inspect juice-shop --format '{{.Image}}')"
 fi
+if ! grep -q '^BENCHMARK_BASE_IMAGE=' .env; then
+  docker pull node:22-alpine
+  printf 'BENCHMARK_BASE_IMAGE=%s\n' "$(docker image inspect node:22-alpine --format '{{index .RepoDigests 0}}')" >> .env
+fi
 for service in api worker; do
   if [ "$service" = api ]; then
     command="$PWD/.venv/bin/uvicorn platform_app.api:app --host 127.0.0.1 --port 8001"

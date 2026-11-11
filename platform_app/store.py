@@ -21,6 +21,11 @@ def connect():
         id TEXT PRIMARY KEY, created_at TEXT, started_at TEXT, finished_at TEXT,
         status TEXT, profile TEXT, tools TEXT, error TEXT, summary TEXT)''')
     db.commit()
+    columns = {r[1] for r in db.execute('PRAGMA table_info(scans)')}
+    for name, definition in [('target', "TEXT DEFAULT 'juice-shop'"), ('revision', 'TEXT')]:
+        if name not in columns:
+            db.execute(f'ALTER TABLE scans ADD COLUMN {name} {definition}')
+    db.commit()
     return db
 
 

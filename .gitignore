@@ -6,3 +6,7 @@ data/
 sources/
 *.tar.gz
 *.pem
+.tools/
+scripts/github_admin_local.py
+ci-reports/
+.ci-venv/

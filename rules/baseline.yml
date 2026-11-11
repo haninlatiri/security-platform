@@ -1,4 +1,15 @@
 rules:
+  - id: express-reflected-xss
+    languages: [javascript, typescript]
+    message: Entrée de requête envoyée dans une réponse HTML sans échappement (CWE-79).
+    severity: ERROR
+    mode: taint
+    pattern-sources:
+      - pattern: $REQ.query.$PARAM
+    pattern-sinks:
+      - pattern: $RES.send(...)
+    metadata:
+      cwe: CWE-79
   - id: javascript-eval
     languages: [javascript, typescript]
     message: Évaluation dynamique de code à examiner (CWE-95).
